@@ -1,0 +1,57 @@
+version: "3.8"
+
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./migrations:/flyway/sql # Carpeta con tus scripts de Flyway
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost" ]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+      start_period: 30s
+
+  flyway:
+    image: flyway/flyway:9
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Desactiva limpieza automática
+      FLYWAY_CLEAN_DISABLED: "false"
+      # URL de conexión
+      FLYWAY_URL: jdbc:mysql://db:3306/${MYSQL_DATABASE}?allowPublicKeyRetrieval=true&useSSL=false
+      FLYWAY_USER: ${MYSQL_USER}
+      FLYWAY_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - ./migrations:/flyway/sql
+    command: migrate
+
+  app:
+    build: .
+    depends_on:
+      - flyway
+      - db
+    environment:
+      # Clave de OpenAI leída desde .env
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      # Si tu código requiere volver a exponer las vars de BD:
+      # MYSQL_DATABASE: ${MYSQL_DATABASE}
+      # MYSQL_USER:     ${MYSQL_USER}
+      # MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "8080:8080"
+    stdin_open: true # para docker-compose exec app bash
+    tty: true # para docker-compose exec app bash
+
+volumes:
+  db_data:
